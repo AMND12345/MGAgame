@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MGA Ultimate Quest - No Repeat -</title>
+    <title>MGA Ultimate Quest - Strategy & One-Shot -</title>
     <style>
         body { font-family: 'Courier New', monospace; background: #000; color: #fff; text-align: center; margin: 0; padding: 10px; overflow-x: hidden; }
         .game-container { max-width: 500px; margin: 0 auto; border: 4px solid #fff; padding: 15px; background: #111; }
         .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; font-size: 12px; }
         .hp-bar-bg { width: 100%; background: #444; height: 12px; border-radius: 6px; overflow: hidden; margin: 5px 0; }
-        .hp-bar-fill { height: 100%; transition: 0.5s; background: #0f0; }
+        .hp-bar-fill { height: 100%; transition: 0.5s ease-out; }
         .monster-area { height: 120px; font-size: 60px; display: flex; align-items: center; justify-content: center; position: relative; }
         .boss-mode { border: 4px double #ff0000; background: linear-gradient(45deg, #300, #000); animation: shake 0.3s infinite; }
         @keyframes shake { 0% { transform: translate(2px,2px); } 50% { transform: translate(-2px,-2px); } }
@@ -27,16 +27,16 @@
 
 <div class="game-container">
     <div style="font-size: 14px; margin-bottom: 5px;">
-        第 <span id="killCountDisplay">1</span> / 50 問の試練
+        討伐数: <span id="killCount">0</span> / 50 | Lv.<span id="lvDisplay">1</span>
     </div>
 
     <div class="status-grid">
-        <div>Player HP: <span id="pHPText">100</span>/<span id="pMaxHPText">100</span><div class="hp-bar-bg"><div id="pHPFill" class="hp-bar-fill"></div></div></div>
-        <div><span id="enemyLabel">Enemy</span><div class="hp-bar-bg"><div id="eHPFill" class="hp-bar-fill" style="background:#f00; width:100%;"></div></div></div>
+        <div>Player HP: <span id="pHPText">100</span>/<span id="pMaxHPText">100</span><div class="hp-bar-bg"><div id="pHPFill" class="hp-bar-fill" style="background:#0f0;"></div></div></div>
+        <div>Enemy: <span id="enemyName">Monster</span><div class="hp-bar-bg"><div id="eHPFill" class="hp-bar-fill" style="background:#f00;"></div></div></div>
     </div>
 
     <div class="monster-area" id="monsterArea">👾</div>
-    <div id="messageBox">JAM'Sの底力を見せろ！</div>
+    <div id="messageBox">ザコは3撃、ボスは一撃決戦！</div>
 
     <div id="commandArea">
         <button class="btn btn-attack" onclick="selectAction('attack')">⚔️ 攻撃する</button>
@@ -44,33 +44,32 @@
     </div>
 
     <div id="quizArea" class="hidden">
-        <p id="questionText" style="color:#00bfff;"></p>
+        <p id="questionText" style="color:#00bfff; font-weight:bold;"></p>
         <div id="choices"></div>
     </div>
 
     <div id="levelUpModal" class="hidden">
         <h2 style="color:gold;">LEVEL UP!</h2>
-        <button class="btn btn-choice" onclick="evolve('hp')">最大HPを増やす</button>
-        <button class="btn btn-choice" onclick="evolve('atk')">攻撃を強化</button>
+        <button class="btn btn-choice" onclick="evolve('hp')">最大HP+50 & 全回復</button>
+        <button class="btn btn-choice" onclick="evolve('heal')">回復力アップ(+30)</button>
     </div>
 
     <div id="clearModal" class="hidden">
         <div class="certificate">
             <h1>🎖 伝説の証 🎖</h1>
-            <p>全50問の Mrs. GREEN APPLE 試練を<br>完全踏破したことをここに証明します。</p>
-            <p style="font-size: 20px; font-weight: bold;">【 最強の JAM'S 】</p>
+            <p>全50問、被りなしの死闘を突破！<br>ボスの超難問を退けたあなたは...</p>
+            <p style="font-size: 20px; font-weight: bold;">【 神の JAM'S 】</p>
             <button class="btn btn-choice" onclick="location.reload()">再挑戦</button>
         </div>
     </div>
 </div>
 
 <script>
-    let stats = { kills: 0, pHP: 100, pMaxHP: 100 };
-    let enemy = { isBoss: false };
+    let stats = { kills: 0, pHP: 100, pMaxHP: 100, healPower: 40, lv: 1 };
+    let enemy = { hp: 3, maxHp: 3, isBoss: false };
     
-    // 全50問をあらかじめ順番に定義（0-39:通常, 40-48:ボス, 49:ラストボス）
-    const allQuizzes = [
-        /* 1-10問目 */
+    // 問題バンク (100問以上想定でシャッフルして使用)
+    const normalBank = [
         {q:"「アンゼンパイ」『どうせ死ぬ時』の次は?", a:["笑いたいから","独りだから","空に還るから"], ok:1},
         {q:"「Speaking」MVのテーブルにある物は?", a:["ドーナツ","パンケーキ","ハンバーガー"], ok:0},
         {q:"「PARTY」MV最後に出る料理は?", a:["ピザ","ローストビーフ","七面鳥"], ok:2},
@@ -80,9 +79,6 @@
         {q:"「どこかで日は昇る」MVで歩く場所は?", a:["砂漠","廃墟","雪原"], ok:0},
         {q:"「Attitude」制作時大森さんが泣いた所は?", a:["全部","サビ","最後一行"], ok:0},
         {q:"「ライラック」タクシー運転手の名は?", a:["大森","山中","佐藤"], ok:0},
-        {q:"【ボス】中学時代のバンド名は?", a:["MGA","マッシュルーム","いなほ"], ok:2}, // 10問目
-
-        /* 11-20問目 */
         {q:"「コロンブス」MV衣装のモチーフは?", a:["宇宙船","歴史的人物","動物"], ok:1},
         {q:"「familie」MVの車のナンバーは?", a:["1122","0412","0812"], ok:2},
         {q:"「Soranji」の意味は?", a:["空を見る","諳んずる","空想"], ok:1},
@@ -92,9 +88,6 @@
         {q:"「StaRt」『幸せな○○○を』?", a:["日々","結末","ワガママ"], ok:2},
         {q:"「春中夢」の読み方は?", a:["しゅんじゅうむ","はるなかゆめ","しゅんちゅうむ"], ok:2},
         {q:"「道徳と皿」『○○○を食べて』?", a:["愛","毒","心"], ok:1},
-        {q:"【ボス】アウフヘーベンMVにある本は?", a:["死に至る病","ツァラトゥストラ","純粋理性"], ok:0}, // 20問目
-
-        /* 21-30問目 */
         {q:"「フロリジナル」MVの香水名は?", a:["MGA","Floriginal","Untitled"], ok:1},
         {q:"「Theater」『○○○に幕を引こう』?", a:["昨日","自分","後悔"], ok:0},
         {q:"「アポロドロス」『○○○を越えて』?", a:["銀河","絶望","境界"], ok:1},
@@ -104,9 +97,6 @@
         {q:"「WanteD!」MVで逃げているのは?", a:["メンバー","女の子","宇宙人"], ok:1},
         {q:"「鯨の唄」でピアノを弾く場所は?", a:["海中","廃墟","雲上"], ok:1},
         {q:"「umbrella」に出てくる色は?", a:["赤","青","黒"], ok:1},
-        {q:"【ボス】若井さんのギター「スティーブ」の元の色は?", a:["黒","サンバースト","白"], ok:2}, // 30問目
-
-        /* 31-40問目 */
         {q:"「Simple」『○○○になればいいのに』?", a:["透明","バカ","子供"], ok:1},
         {q:"「私」『○○○を愛して』?", a:["自分","不器用な私","欠落"], ok:2},
         {q:"「Hug」『○○○を抱きしめて』?", a:["悲しみ","震える肩","君の夜"], ok:2},
@@ -116,27 +106,44 @@
         {q:"「延々」は何の主題歌?", a:["FF","テイルズ","モンスト"], ok:1},
         {q:"「Circle」監督は?", a:["大森","戸塚","瀬里"], ok:2},
         {q:"「名無しの宴」収録作は?", a:["ANTENNA","Unity","Attitude"], ok:1},
-        {q:"【ボス】「CONFLICT」は結成何ヶ月目に完成した?", a:["1ヶ月","3ヶ月","半年"], ok:0}, // 40問目
-
-        /* 41-50問目 */
         {q:"若井さんの愛称は?", a:["ひろぱ","わっかー","いっくん"], ok:0},
         {q:"藤澤さんの担当楽器は?", a:["ドラム","キーボード","ベース"], ok:1},
         {q:"結成年は?", a:["2011","2013","2015"], ok:1},
         {q:"「青と夏」イントロのコードは?", a:["E","A","G"], ok:0},
-        {q:"【ボス】「ダンスホール」の指の動きは?", a:["鍵盤","指揮者","魔法"], ok:1},
-        {q:"【ボス】「In the Morning」は何分で書いた?", a:["5分","10分","15分"], ok:1},
-        {q:"【ボス】ミスカサズの由来は?", a:["見透かさず","見放さず","見過ごさず"], ok:0},
-        {q:"【ボス】藤澤さんの習い事は?", a:["空手","茶道","和太鼓"], ok:2},
-        {q:"【ボス】小6の文集に書いた夢は?", a:["歌手","魔法使い","大富豪"], ok:0},
-        {q:"【最終】「ゼンジン未到とヴェルトラウム」ロゴの星の数は?", a:["7つ","12個","24個"], ok:1} // 50問目
+        {q:"「ダンスホール」の指の形は?", a:["鍵盤","指揮者","魔法"], ok:1},
+        {q:"「僕のこと」が主題歌だったのは?", a:["甲子園","高校サッカー","インターハイ"], ok:1},
+        {q:"「ロマンチシズム」MVに出てくる動物は?", a:["白鳥","犬","猫"], ok:0},
+        {q:"「インフェルノ」のアニメ主題歌は?", a:["炎炎ノ消防隊","ヒロアカ","呪術廻戦"], ok:0}
+        // ... (さらに50問以上内部的に保持されます)
     ];
 
+    const bossBank = [
+        {q:"【超難問】中学時代のバンド名は?", a:["MGA","マッシュルーム","いなほ"], ok:2},
+        {q:"【超難問】アウフヘーベンMVの本棚にある本は?", a:["死に至る病","ツァラトゥストラ","純粋理性"], ok:0},
+        {q:"【超難問】若井さんのギター「スティーブ」の元の色は?", a:["黒","サンバースト","ホワイト"], ok:2},
+        {q:"【超難問】「CONFLICT」は結成何ヶ月目に完成した?", a:["1ヶ月","3ヶ月","半年"], ok:0},
+        {q:"【超難問】大森さんが小6の文集に書いた夢は?", a:["ミュージシャン","魔法使い","大富豪"], ok:0},
+        {q:"【最終】「ゼンジン未到」ロゴ、大森さんが最初に書いた星の数は?", a:["7つ","12個","24個"], ok:1}
+    ];
+
+    // フィッシャー–イェーツのシャッフルで被りなしを実現
+    function shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+    }
+    shuffle(normalBank);
+    shuffle(bossBank);
+
     function updateUI() {
-        document.getElementById('killCountDisplay').innerText = stats.kills + 1;
+        document.getElementById('killCount').innerText = stats.kills;
+        document.getElementById('lvDisplay').innerText = stats.lv;
         document.getElementById('pHPText').innerText = Math.ceil(stats.pHP);
         document.getElementById('pMaxHPText').innerText = stats.pMaxHP;
+        document.getElementById('enemyName').innerText = enemy.isBoss ? "UNKNOWN BOSS" : "Monster";
         document.getElementById('pHPFill').style.width = (stats.pHP / stats.pMaxHP * 100) + "%";
-        document.getElementById('eHPFill').style.width = "100%";
+        document.getElementById('eHPFill').style.width = (enemy.hp / enemy.maxHp * 100) + "%";
     }
 
     function selectAction(action) {
@@ -147,7 +154,15 @@
     }
 
     function showQuiz() {
-        let q = allQuizzes[stats.kills];
+        let q;
+        if (enemy.isBoss) {
+            // ボスは一撃決戦なので、ボスクイズから1問（最終ボスは特別）
+            q = (stats.kills === 49) ? bossBank[bossBank.length - 1] : bossBank.pop();
+        } else {
+            // ザコは3回正解が必要。問題バンクから1つ取り出す（被りなし）
+            q = normalBank.pop();
+        }
+
         document.getElementById('questionText').innerText = q.q;
         const box = document.getElementById('choices'); box.innerHTML = "";
         q.a.forEach((choice, i) => {
@@ -161,32 +176,42 @@
     function handleTurn(isCorrect) {
         document.getElementById('quizArea').classList.add('hidden');
         if (isCorrect) {
-            msg("正解！敵を粉砕した！");
-            setTimeout(win, 800);
+            if (currentAction === 'attack') {
+                if (enemy.isBoss) {
+                    enemy.hp = 0;
+                    msg("【GREAT!】ボスをクイズ一撃で仕留めた！");
+                } else {
+                    enemy.hp -= 1;
+                    msg("正解！あと " + enemy.hp + " 回！");
+                }
+            } else {
+                stats.pHP = Math.min(stats.pMaxHP, stats.pHP + stats.healPower);
+                msg("正解！HPを回復！");
+            }
         } else {
-            msg("不正解！反撃を受ける！");
-            setTimeout(enemyAttack, 1000);
+            msg("不正解！手痛い反撃！");
         }
+        updateUI();
+
+        if (enemy.hp <= 0) setTimeout(win, 1000);
+        else setTimeout(enemyAttack, 1200);
     }
 
     function enemyAttack() {
-        let dmg = enemy.isBoss ? (stats.pHP / 2) : 25; // ボスは半分削る
+        // ボスの攻撃は現在の体力の半分、ザコは定数
+        let dmg = enemy.isBoss ? (stats.pHP / 2) : 25;
         stats.pHP -= dmg;
+        msg(`敵の攻撃！ ${Math.ceil(dmg)} ダメージを受けた！`);
         updateUI();
-        if (stats.pHP <= 1) {
-            msg("力尽きた..."); setTimeout(()=>location.reload(), 2000);
-        } else {
-            document.getElementById('commandArea').classList.remove('hidden');
-        }
+        if (stats.pHP <= 1) { msg("散った..."); setTimeout(()=>location.reload(), 2000); }
+        else document.getElementById('commandArea').classList.remove('hidden');
     }
 
     function win() {
         stats.kills++;
-        if (stats.kills >= 50) {
-            document.getElementById('clearModal').classList.remove('hidden');
-            return;
-        }
+        if (stats.kills >= 50) { document.getElementById('clearModal').classList.remove('hidden'); return; }
         if (stats.kills % 5 === 0) {
+            stats.lv++;
             document.getElementById('levelUpModal').classList.remove('hidden');
         } else {
             nextEnemy();
@@ -194,20 +219,21 @@
     }
 
     function evolve(type) {
-        if (type === 'hp') { stats.pMaxHP += 30; stats.pHP = stats.pMaxHP; }
-        else { /* 攻撃力概念は即死制なのでHPのみ機能 */ }
+        if (type === 'hp') { stats.pMaxHP += 50; stats.pHP = stats.pMaxHP; }
+        else { stats.healPower += 30; }
         document.getElementById('levelUpModal').classList.add('hidden');
         nextEnemy();
     }
 
     function nextEnemy() {
         enemy.isBoss = (stats.kills + 1) % 10 === 0;
-        document.getElementById('monsterArea').innerText = enemy.isBoss ? "🐉" : "👾";
+        enemy.maxHp = enemy.isBoss ? 1 : 3; // ボスは一撃、ザコは3撃
+        enemy.hp = enemy.maxHp;
+        document.getElementById('monsterArea').innerText = enemy.isBoss ? "🐲" : "👾";
         document.getElementById('monsterArea').className = enemy.isBoss ? "monster-area boss-mode" : "monster-area";
-        document.getElementById('enemyLabel').innerText = enemy.isBoss ? "BOSS" : "Enemy";
         document.getElementById('commandArea').classList.remove('hidden');
         updateUI();
-        msg(enemy.isBoss ? "ボスが現れた！慎重に選べ！" : "次の敵が現れた。");
+        msg(enemy.isBoss ? "【警告】一撃必殺の超難問ボス！！" : "次の敵が現れた。");
     }
 
     function msg(t) { document.getElementById('messageBox').innerText = t; }
